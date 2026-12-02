@@ -37,18 +37,24 @@ observations and emits a JSON monitoring report. Use the CLI's issuer filter for
 change and warning threshold. The uncalibrated warning score counts triggered rules (0–2)
 only when both indicators are comparable; otherwise it is null, even if a partial alert
 triggers review. This is not a predictive model, real credit opinion or empirical claim.
-A web dashboard and market/qualitative indicators are outside this CLI baseline.
+A standalone HTML dashboard is included; a hosted app and market/qualitative
+indicators remain outside this baseline.
 
 ```sh
 python -m src.issuer_monitor data/synthetic_issuers.csv
 python -m src.issuer_monitor data/synthetic_issuers.csv --issuer DEMO-A
+python -m src.issuer_monitor data/synthetic_issuers.csv --format html > issuer_history.html
 python -m unittest discover -s tests -p test_issuer_monitor.py -v
 ```
+
+Open `issuer_history.html` in a browser. The issuer selector shows the latest available
+quarter first, with history and warning drivers below it. The file works offline.
 
 The CLI uses Python 3.10+; it and its monitoring tests have no external dependencies. The repository's existing
 standalone smoke test can also be run as part of `python -m pytest -q` after installing
 `requirements-dev.txt`. A generated example is available in
-[`outputs/synthetic_monitoring.json`](outputs/synthetic_monitoring.json).
+[`outputs/synthetic_monitoring.json`](outputs/synthetic_monitoring.json) and
+[`outputs/synthetic_monitoring.html`](outputs/synthetic_monitoring.html).
 
 - Required columns: `issuer_id`, `period` (e.g. `2025-Q1`),
   `debt_to_ebitda` and `interest_coverage` (ratios entered as multiples, not percentages).

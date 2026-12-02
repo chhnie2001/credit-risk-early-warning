@@ -116,6 +116,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv_path", type=Path)
     parser.add_argument("--issuer", help="Show history for this exact issuer ID")
+    parser.add_argument("--format", choices=("json", "html"), default="json",
+                        help="Choose a machine-readable or standalone browser report")
     args = parser.parse_args(argv)
     try:
         with args.csv_path.open(encoding="utf-8-sig", newline="") as source:
@@ -126,12 +128,18 @@ def main(argv: list[str] | None = None) -> int:
         results = monitor(selected)
     except (OSError, ValueError, csv.Error) as exc:
         parser.exit(2, f"error: {exc}\n")
-    print(json.dumps({
+    report = {
         "observations_read": len(rows),
         "observations_selected": len(selected),
         "observations_reported": len(results),
         "results": results,
-    }, indent=2))
+    }
+    if args.format == "html":
+        from src.issuer_history import render_history
+
+        print(render_history(report))
+    else:
+        print(json.dumps(report, indent=2))
     return 0
 
 

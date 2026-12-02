@@ -105,3 +105,26 @@ class IssuerMonitorTests(unittest.TestCase):
         assert exc.exception.code == 2
         assert out.getvalue() == ""
         assert "unknown issuer" in err.getvalue()
+
+    def test_html_report_has_issuer_filters_and_history(self) -> None:
+        """Render both issuers, the selector, score details, and reconciliation."""
+        with redirect_stdout(StringIO()) as out:
+            self.assertEqual(main(["data/synthetic_issuers.csv", "--format", "html"]), 0)
+        output = out.getvalue()
+        self.assertIn('<option value="1">DEMO-A</option>', output)
+        self.assertIn('<option value="2">DEMO-B</option>', output)
+        self.assertLess(output.index("2025-Q4"), output.index("2025-Q2"))
+        self.assertIn("Warning score: 2", output)
+        self.assertIn("Read 5 rows; selected 5; reported 5.", output)
+
+    def test_html_escapes_issuer_before_rendering(self) -> None:
+        """An identifier from a CSV must never be interpreted as HTML."""
+        from src.issuer_history import render_history
+
+        rows = monitor_csv("<b>Example</b>,2025-Q1,3,5\n")
+        output = render_history({
+            "observations_read": 1, "observations_selected": 1,
+            "observations_reported": 1, "results": rows,
+        })
+        self.assertIn("&lt;b&gt;Example&lt;/b&gt;", output)
+        self.assertNotIn("<b>Example</b>", output)
