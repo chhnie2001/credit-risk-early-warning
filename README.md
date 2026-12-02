@@ -32,4 +32,35 @@ This portfolio project will use **synthetic data or data from documented public 
 
 ## Current project status
 
-**Planning.** The repository currently defines the project scope and development standards. No analytical findings, scorecard results, or predictive models have been produced.
+A first runnable baseline validates a CSV of synthetic or documented public issuer-quarter
+observations and emits a JSON monitoring report. Use the CLI's issuer filter for an issuer history with each ratio's current level, prior level,
+change and warning threshold. The uncalibrated warning score counts triggered rules (0–2)
+only when both indicators are comparable; otherwise it is null, even if a partial alert
+triggers review. This is not a predictive model, real credit opinion or empirical claim.
+A web dashboard and market/qualitative indicators are outside this CLI baseline.
+
+```sh
+python -m src.issuer_monitor data/synthetic_issuers.csv
+python -m src.issuer_monitor data/synthetic_issuers.csv --issuer DEMO-A
+python -m unittest discover -s tests -p test_issuer_monitor.py -v
+```
+
+The CLI uses Python 3.10+; it and its monitoring tests have no external dependencies. The repository's existing
+standalone smoke test can also be run as part of `python -m pytest -q` after installing
+`requirements-dev.txt`. A generated example is available in
+[`outputs/synthetic_monitoring.json`](outputs/synthetic_monitoring.json).
+
+- Required columns: `issuer_id`, `period` (e.g. `2025-Q1`),
+  `debt_to_ebitda` and `interest_coverage` (ratios entered as multiples, not percentages).
+- It rejects malformed rows, non-finite or nonnumeric ratios, duplicate issuer-quarter keys,
+  and empty inputs. A blank ratio is missing, not zero. Use blank when a ratio is economically
+  undefined (for example, leverage with nonpositive EBITDA). Enter plain decimal numerals
+  with up to 12 integer and 6 fractional digits.
+- An increase in debt/EBITDA of at least 0.5x or a decrease in interest coverage of at least
+  0.5x versus the immediately preceding quarter for the same issuer triggers review. These
+  are illustrative rules, not real ratings or calibrated thresholds.
+- Without an adjacent quarter or sufficient data, the affected comparison is unavailable.
+  `incomplete` means no triggered rule but at least one unavailable comparison;
+  `no_warning` requires both comparisons. A warning always returns `review`.
+- The demo's five input rows produce five result rows. DEMO-A triggers both warnings in
+  2025-Q2, and has no comparable quarter in 2025-Q4. All issuer IDs and ratios are synthetic.

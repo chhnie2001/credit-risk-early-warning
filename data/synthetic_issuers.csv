@@ -1,0 +1,6 @@
+issuer_id,period,debt_to_ebitda,interest_coverage
+DEMO-A,2025-Q1,3,5
+DEMO-B,2025-Q1,2,6
+DEMO-A,2025-Q2,3.5,4.2
+DEMO-B,2025-Q2,2.1,5.8
+DEMO-A,2025-Q4,3.9,
