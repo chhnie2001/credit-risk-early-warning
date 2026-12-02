@@ -1,0 +1,134 @@
+{
+  "observations_read": 5,
+  "observations_selected": 5,
+  "observations_reported": 5,
+  "results": [
+    {
+      "issuer_id": "DEMO-A",
+      "period": "2025-Q1",
+      "comparison_period": null,
+      "warnings": [],
+      "drivers": {
+        "debt_to_ebitda": {
+          "current": "3",
+          "previous": null,
+          "change": null,
+          "warning_threshold": "0.5"
+        },
+        "interest_coverage": {
+          "current": "5",
+          "previous": null,
+          "change": null,
+          "warning_threshold": "-0.5"
+        }
+      },
+      "warning_score": null,
+      "unavailable_comparisons": [
+        "debt_to_ebitda",
+        "interest_coverage"
+      ],
+      "status": "incomplete"
+    },
+    {
+      "issuer_id": "DEMO-A",
+      "period": "2025-Q2",
+      "comparison_period": "2025-Q1",
+      "warnings": [
+        "leverage_increased",
+        "coverage_declined"
+      ],
+      "drivers": {
+        "debt_to_ebitda": {
+          "current": "3.5",
+          "previous": "3",
+          "change": "0.5",
+          "warning_threshold": "0.5"
+        },
+        "interest_coverage": {
+          "current": "4.2",
+          "previous": "5",
+          "change": "-0.8",
+          "warning_threshold": "-0.5"
+        }
+      },
+      "warning_score": 2,
+      "unavailable_comparisons": [],
+      "status": "review"
+    },
+    {
+      "issuer_id": "DEMO-A",
+      "period": "2025-Q4",
+      "comparison_period": null,
+      "warnings": [],
+      "drivers": {
+        "debt_to_ebitda": {
+          "current": "3.9",
+          "previous": null,
+          "change": null,
+          "warning_threshold": "0.5"
+        },
+        "interest_coverage": {
+          "current": null,
+          "previous": null,
+          "change": null,
+          "warning_threshold": "-0.5"
+        }
+      },
+      "warning_score": null,
+      "unavailable_comparisons": [
+        "debt_to_ebitda",
+        "interest_coverage"
+      ],
+      "status": "incomplete"
+    },
+    {
+      "issuer_id": "DEMO-B",
+      "period": "2025-Q1",
+      "comparison_period": null,
+      "warnings": [],
+      "drivers": {
+        "debt_to_ebitda": {
+          "current": "2",
+          "previous": null,
+          "change": null,
+          "warning_threshold": "0.5"
+        },
+        "interest_coverage": {
+          "current": "6",
+          "previous": null,
+          "change": null,
+          "warning_threshold": "-0.5"
+        }
+      },
+      "warning_score": null,
+      "unavailable_comparisons": [
+        "debt_to_ebitda",
+        "interest_coverage"
+      ],
+      "status": "incomplete"
+    },
+    {
+      "issuer_id": "DEMO-B",
+      "period": "2025-Q2",
+      "comparison_period": "2025-Q1",
+      "warnings": [],
+      "drivers": {
+        "debt_to_ebitda": {
+          "current": "2.1",
+          "previous": "2",
+          "change": "0.1",
+          "warning_threshold": "0.5"
+        },
+        "interest_coverage": {
+          "current": "5.8",
+          "previous": "6",
+          "change": "-0.2",
+          "warning_threshold": "-0.5"
+        }
+      },
+      "warning_score": 0,
+      "unavailable_comparisons": [],
+      "status": "no_warning"
+    }
+  ]
+}

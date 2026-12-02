@@ -1,0 +1,147 @@
+"""Validate issuer observations and flag quarter-over-quarter changes."""
+import argparse
+import csv
+import json
+import re
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import TextIO
+
+FIELDS = {"issuer_id", "period", "debt_to_ebitda", "interest_coverage"}
+LEVERAGE_INCREASE = Decimal("0.5")
+COVERAGE_DECREASE = Decimal("0.5")
+
+
+@dataclass(frozen=True)
+class Observation:
+    """One issuer's reported ratios for a completed quarter."""
+
+    issuer_id: str
+    period: str
+    quarter: int
+    debt_to_ebitda: Decimal | None
+    interest_coverage: Decimal | None
+
+
+def parse_ratio(raw: str, field: str, line: int) -> Decimal | None:
+    """Preserve a missing ratio and reject invalid or nonfinite numbers."""
+    if not raw.strip():
+        return None
+    try:
+        value = Decimal(raw)
+    except InvalidOperation:
+        raise ValueError(f"line {line}: invalid {field}") from None
+    if not value.is_finite():
+        raise ValueError(f"line {line}: nonfinite {field}")
+    if not re.fullmatch(r"[+-]?(?:[0-9]{1,12}(?:\.[0-9]{1,6})?|\.[0-9]{1,6})", raw.strip()):
+        raise ValueError(f"line {line}: invalid {field} decimal format")
+    return value
+
+
+def load_observations(source: TextIO) -> list[Observation]:
+    """Validate record shape and one observation per issuer-quarter."""
+    reader = csv.DictReader(source, strict=True)
+    header = reader.fieldnames or []
+    if len(header) != len(FIELDS) or set(header) != FIELDS:
+        raise ValueError("CSV must contain each of these fields exactly once: "
+                         + ", ".join(sorted(FIELDS)))
+    rows = []
+    seen = set()
+    for row in reader:
+        line = reader.line_num
+        if None in row or any(value is None for value in row.values()):
+            raise ValueError(f"line {line}: wrong column count")
+        issuer_id = row["issuer_id"].strip()
+        period = row["period"].strip()
+        match = re.fullmatch(r"([1-9][0-9]{3})-Q([1-4])", period)
+        if not issuer_id or not match:
+            raise ValueError(f"line {line}: require issuer_id and period YYYY-Q1 through YYYY-Q4")
+        key = (issuer_id, period)
+        if key in seen:
+            raise ValueError(f"line {line}: duplicate issuer-quarter {issuer_id} {period}")
+        seen.add(key)
+        rows.append(Observation(
+            issuer_id, period, int(match[1]) * 4 + int(match[2]) - 1,
+            parse_ratio(row["debt_to_ebitda"], "debt_to_ebitda", line),
+            parse_ratio(row["interest_coverage"], "interest_coverage", line),
+        ))
+    if not rows:
+        raise ValueError("CSV contains no observations")
+    return rows
+
+
+def monitor(observations: list[Observation]) -> list[dict]:
+    """Emit one result per observation, comparing only adjacent quarters."""
+    index = {(row.issuer_id, row.quarter): row for row in observations}
+    results = []
+    for row in sorted(observations, key=lambda item: (item.issuer_id, item.quarter)):
+        prior = index.get((row.issuer_id, row.quarter - 1))
+        warnings = []
+        unavailable = []
+        drivers = {}
+        for field, threshold, direction, alert in (
+            ("debt_to_ebitda", LEVERAGE_INCREASE, 1, "leverage_increased"),
+            ("interest_coverage", COVERAGE_DECREASE, -1, "coverage_declined"),
+        ):
+            current = getattr(row, field)
+            previous = getattr(prior, field) if prior else None
+            change = (current - previous) if current is not None and previous is not None else None
+            drivers[field] = {
+                "current": str(current) if current is not None else None,
+                "previous": str(previous) if previous is not None else None,
+                "change": str(change) if change is not None else None,
+                "warning_threshold": str(threshold * direction),
+            }
+            if change is None:
+                unavailable.append(field)
+            elif change * direction >= threshold:
+                warnings.append(alert)
+        results.append({
+            "issuer_id": row.issuer_id,
+            "period": row.period,
+            "comparison_period": prior.period if prior else None,
+            "warnings": warnings,
+            "drivers": drivers,
+            "warning_score": len(warnings) if not unavailable else None,
+            "unavailable_comparisons": unavailable,
+            "status": ("review" if warnings else
+                       "incomplete" if unavailable else "no_warning"),
+        })
+    return results
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Read an issuer CSV and write a reproducible JSON monitoring report."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("csv_path", type=Path)
+    parser.add_argument("--issuer", help="Show history for this exact issuer ID")
+    parser.add_argument("--format", choices=("json", "html"), default="json",
+                        help="Choose a machine-readable or standalone browser report")
+    args = parser.parse_args(argv)
+    try:
+        with args.csv_path.open(encoding="utf-8-sig", newline="") as source:
+            rows = load_observations(source)
+        selected = [row for row in rows if args.issuer is None or row.issuer_id == args.issuer]
+        if not selected:
+            raise ValueError(f"unknown issuer: {args.issuer}")
+        results = monitor(selected)
+    except (OSError, ValueError, csv.Error) as exc:
+        parser.exit(2, f"error: {exc}\n")
+    report = {
+        "observations_read": len(rows),
+        "observations_selected": len(selected),
+        "observations_reported": len(results),
+        "results": results,
+    }
+    if args.format == "html":
+        from src.issuer_history import render_history
+
+        print(render_history(report))
+    else:
+        print(json.dumps(report, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
