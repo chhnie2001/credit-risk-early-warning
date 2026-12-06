@@ -2,6 +2,7 @@
 import json
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from decimal import Inexact, localcontext
 from io import StringIO
 
 from src.issuer_monitor import load_observations, main, monitor
@@ -30,6 +31,35 @@ class IssuerMonitorTests(unittest.TestCase):
         """Both comparable indicators fall just short of the alert boundary."""
         result = monitor_csv("DEMO,2025-Q1,3,5\nDEMO,2025-Q2,3.49,4.51\n")[1]
         assert result["status"] == "no_warning"
+
+    def test_caller_precision_cannot_round_change_into_a_warning(self) -> None:
+        """An embedded caller's decimal context must not change warning decisions."""
+        with localcontext() as context:
+            context.prec = 5
+            _, below, exact = monitor_csv(
+                "A,2025-Q1,3,5\nA,2025-Q2,3.499999,4.500001\n"
+                "A,2025-Q3,3.999999,4.000001\n"
+            )
+            self.assertEqual(context.prec, 5)
+        self.assertEqual(below["warning_score"], 0)
+        self.assertEqual(below["drivers"]["debt_to_ebitda"]["change"], "0.499999")
+        self.assertEqual(below["drivers"]["interest_coverage"]["change"], "-0.499999")
+        self.assertEqual(exact["warning_score"], 2)
+
+    def test_largest_supported_change_is_exact_with_caller_traps(self) -> None:
+        """Subtracting opposite signed values requires 13 integer and 6 decimal digits."""
+        largest = "999999999999.999999"
+        with localcontext() as context:
+            context.prec = 6
+            context.traps[Inexact] = True
+            result = monitor_csv(
+                f"A,2025-Q1,-{largest},{largest}\nA,2025-Q2,{largest},-{largest}\n"
+            )[1]
+            self.assertTrue(context.traps[Inexact])
+            self.assertFalse(context.flags[Inexact])
+        self.assertEqual(result["drivers"]["debt_to_ebitda"]["change"], "1999999999999.999998")
+        self.assertEqual(result["drivers"]["interest_coverage"]["change"], "-1999999999999.999998")
+        self.assertEqual(result["warning_score"], 2)
 
 
     def test_never_compares_across_gaps_or_issuers(self) -> None:
