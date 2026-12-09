@@ -63,8 +63,10 @@ standalone smoke test can also be run as part of `python -m pytest -q` after ins
   undefined (for example, leverage with nonpositive EBITDA). Enter plain decimal numerals
   with up to 12 integer and 6 fractional digits.
 - An increase in debt/EBITDA of at least 0.5x or a decrease in interest coverage of at least
-  0.5x versus the immediately preceding quarter for the same issuer triggers review. These
-  are illustrative rules, not real ratings or calibrated thresholds.
+  0.5x versus the immediately preceding quarter for the same issuer triggers review. The
+  comparison preserves the full precision of supported inputs, including when imported
+  into another Python program that changes decimal precision or traps. These rules are
+  illustrative, not real ratings or calibrated thresholds.
 - Without an adjacent quarter or sufficient data, the affected comparison is unavailable.
   `incomplete` means no triggered rule but at least one unavailable comparison;
   `no_warning` requires both comparisons. A warning always returns `review`.

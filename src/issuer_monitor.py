@@ -4,13 +4,13 @@ import csv
 import json
 import re
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal, Inexact, InvalidOperation
 from pathlib import Path
 from typing import TextIO
 
 FIELDS = {"issuer_id", "period", "debt_to_ebitda", "interest_coverage"}
 LEVERAGE_INCREASE = Decimal("0.5")
-COVERAGE_DECREASE = Decimal("0.5")
+COVERAGE_CHANGE_BOUND = Decimal("-0.5")
 
 
 @dataclass(frozen=True)
@@ -73,6 +73,9 @@ def load_observations(source: TextIO) -> list[Observation]:
 
 def monitor(observations: list[Observation]) -> list[dict]:
     """Emit one result per observation, comparing only adjacent quarters."""
+    # Opposite-sign inputs can need 13 integer digits plus 6 fractional digits.
+    # Use an explicit context so a host app's rounding cannot cross an alert bound.
+    ratio_math = Context(prec=19, traps=[Inexact])
     index = {(row.issuer_id, row.quarter): row for row in observations}
     results = []
     for row in sorted(observations, key=lambda item: (item.issuer_id, item.quarter)):
@@ -82,20 +85,21 @@ def monitor(observations: list[Observation]) -> list[dict]:
         drivers = {}
         for field, threshold, direction, alert in (
             ("debt_to_ebitda", LEVERAGE_INCREASE, 1, "leverage_increased"),
-            ("interest_coverage", COVERAGE_DECREASE, -1, "coverage_declined"),
+            ("interest_coverage", COVERAGE_CHANGE_BOUND, -1, "coverage_declined"),
         ):
             current = getattr(row, field)
             previous = getattr(prior, field) if prior else None
-            change = (current - previous) if current is not None and previous is not None else None
+            change = (ratio_math.subtract(current, previous)
+                      if current is not None and previous is not None else None)
             drivers[field] = {
                 "current": str(current) if current is not None else None,
                 "previous": str(previous) if previous is not None else None,
                 "change": str(change) if change is not None else None,
-                "warning_threshold": str(threshold * direction),
+                "warning_threshold": str(threshold),
             }
             if change is None:
                 unavailable.append(field)
-            elif change * direction >= threshold:
+            elif (change >= threshold if direction > 0 else change <= threshold):
                 warnings.append(alert)
         results.append({
             "issuer_id": row.issuer_id,
