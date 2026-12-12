@@ -8,6 +8,7 @@ from decimal import Context, Decimal, Inexact, InvalidOperation
 from pathlib import Path
 from typing import TextIO
 
+QUARTER_PATTERN = re.compile(r"([1-9][0-9]{3})-Q([1-4])")
 FIELDS = {"issuer_id", "period", "debt_to_ebitda", "interest_coverage"}
 LEVERAGE_INCREASE = Decimal("0.5")
 COVERAGE_CHANGE_BOUND = Decimal("-0.5")
@@ -22,6 +23,14 @@ class Observation:
     quarter: int
     debt_to_ebitda: Decimal | None
     interest_coverage: Decimal | None
+
+
+def quarter_index(period: str) -> int:
+    """Convert a canonical YYYY-Qn label to a year-spanning quarter index."""
+    match = QUARTER_PATTERN.fullmatch(period)
+    if not match:
+        raise ValueError("require period YYYY-Q1 through YYYY-Q4")
+    return int(match[1]) * 4 + int(match[2]) - 1
 
 
 def parse_ratio(raw: str, field: str, line: int) -> Decimal | None:
@@ -54,15 +63,19 @@ def load_observations(source: TextIO) -> list[Observation]:
             raise ValueError(f"line {line}: wrong column count")
         issuer_id = row["issuer_id"].strip()
         period = row["period"].strip()
-        match = re.fullmatch(r"([1-9][0-9]{3})-Q([1-4])", period)
-        if not issuer_id or not match:
-            raise ValueError(f"line {line}: require issuer_id and period YYYY-Q1 through YYYY-Q4")
+        error = f"line {line}: require issuer_id and period YYYY-Q1 through YYYY-Q4"
+        if not issuer_id:
+            raise ValueError(error)
+        try:
+            quarter = quarter_index(period)
+        except ValueError:
+            raise ValueError(error) from None
         key = (issuer_id, period)
         if key in seen:
             raise ValueError(f"line {line}: duplicate issuer-quarter {issuer_id} {period}")
         seen.add(key)
         rows.append(Observation(
-            issuer_id, period, int(match[1]) * 4 + int(match[2]) - 1,
+            issuer_id, period, quarter,
             parse_ratio(row["debt_to_ebitda"], "debt_to_ebitda", line),
             parse_ratio(row["interest_coverage"], "interest_coverage", line),
         ))
@@ -115,6 +128,29 @@ def monitor(observations: list[Observation]) -> list[dict]:
     return results
 
 
+def summarize_coverage(results: list[dict], cutoff: int) -> list[dict]:
+    """Summarize the latest in-scope result per issuer, without inventing rows."""
+    latest: dict[str, tuple[int, dict]] = {}
+    for row in results:
+        key = row["issuer_id"]
+        quarter = quarter_index(row["period"])
+        if quarter <= cutoff and (key not in latest or quarter > latest[key][0]):
+            latest[key] = (quarter, row)
+
+    coverage = []
+    for issuer, (quarter, row) in sorted(latest.items()):
+        lag = cutoff - quarter
+        coverage.append({
+            "issuer_id": issuer,
+            "coverage": "stale" if lag else "current",
+            "quarters_behind": lag,
+            "latest_observed_period": row["period"],
+            "latest_observed_status": row["status"],
+            "current_status": None if lag else row["status"],
+        })
+    return coverage
+
+
 def main(argv: list[str] | None = None) -> int:
     """Read an issuer CSV and write a reproducible JSON monitoring report."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -122,6 +158,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--issuer", help="Show history for this exact issuer ID")
     parser.add_argument("--format", choices=("json", "html"), default="json",
                         help="Choose a machine-readable or standalone browser report")
+    parser.add_argument("--as-of", metavar="YYYY-Qn",
+                        help="Limit history to this reporting quarter and show coverage")
     args = parser.parse_args(argv)
     try:
         with args.csv_path.open(encoding="utf-8-sig", newline="") as source:
@@ -129,7 +167,9 @@ def main(argv: list[str] | None = None) -> int:
         selected = [row for row in rows if args.issuer is None or row.issuer_id == args.issuer]
         if not selected:
             raise ValueError(f"unknown issuer: {args.issuer}")
-        results = monitor(selected)
+        cutoff = quarter_index(args.as_of) if args.as_of is not None else None
+        in_scope = selected if cutoff is None else [row for row in selected if row.quarter <= cutoff]
+        results = monitor(in_scope)
     except (OSError, ValueError, csv.Error) as exc:
         parser.exit(2, f"error: {exc}\n")
     report = {
@@ -138,6 +178,9 @@ def main(argv: list[str] | None = None) -> int:
         "observations_reported": len(results),
         "results": results,
     }
+    if cutoff is not None:
+        report["reporting_period"] = args.as_of
+        report["coverage"] = summarize_coverage(results, cutoff)
     if args.format == "html":
         from src.issuer_history import render_history
 
