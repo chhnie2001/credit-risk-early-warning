@@ -44,11 +44,24 @@ indicators remain outside this baseline.
 python -m src.issuer_monitor data/synthetic_issuers.csv
 python -m src.issuer_monitor data/synthetic_issuers.csv --issuer DEMO-A
 python -m src.issuer_monitor data/synthetic_issuers.csv --format html > issuer_history.html
+python -m src.issuer_monitor data/synthetic_issuers.csv --as-of 2025-Q4 --format html > quarter_coverage.html
 python -m unittest discover -s tests -p test_issuer_monitor.py -v
 ```
 
 Open `issuer_history.html` in a browser. The issuer selector shows the latest available
 quarter first, with history and warning drivers below it. The file works offline.
+
+Use `--as-of YYYY-Qn` to limit the history to a reporting quarter and add coverage to
+JSON or HTML. Coverage includes issuers observed by that quarter and respects `--issuer`.
+It measures **reporting-period lag**, not whether a filing was available on a specific
+date, and can't show issuers absent from the source entirely. The CLI still validates
+the full source first. The selected row count is before the cutoff; the reported count
+is after it. An empty period shows no observations rather than using future data.
+
+In the synthetic 2025-Q4 example, DEMO-A is current but its result is incomplete.
+DEMO-B has no Q4 observation: its Q2 no-warning result is historical, two quarters
+behind, and its current result is not assessed (`null` in JSON). Without `--as-of`,
+the CLI and dashboards keep their original format and behavior.
 
 The CLI uses Python 3.10+; it and its monitoring tests have no external dependencies. The repository's existing
 standalone smoke test can also be run as part of `python -m pytest -q` after installing
