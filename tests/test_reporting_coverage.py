@@ -67,6 +67,21 @@ class ReportingCoverageTests(unittest.TestCase):
         self.assertEqual(out.getvalue(), "")
         self.assertIn("YYYY-Q1 through YYYY-Q4", err.getvalue())
 
+    def test_cutoff_does_not_bypass_source_validation(self) -> None:
+        """A malformed observation outside the cutoff and selected issuer still fails."""
+        with TemporaryDirectory() as directory:
+            file = Path(directory) / "input.csv"
+            file.write_text("issuer_id,period,debt_to_ebitda,interest_coverage\n"
+                            "EARLY,2025-Q1,1,4\nFUTURE,2025-Q3,invalid,4\n",
+                            encoding="utf-8")
+            for fmt in ("json", "html"):
+                with self.subTest(fmt=fmt), redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+                    with self.assertRaises(SystemExit) as exc:
+                        main([str(file), "--as-of", "2025-Q2", "--issuer", "EARLY", "--format", fmt])
+                    self.assertEqual(exc.exception.code, 2)
+                    self.assertEqual(out.getvalue(), "")
+                    self.assertIn("line 3: invalid debt_to_ebitda", err.getvalue())
+
     def test_html_marks_stale_comparison_as_historical(self) -> None:
         html = run_monitor("--as-of", "2025-Q4", "--format", "html")
         self.assertIn("Period cutoff only, not filing-date availability.", html)

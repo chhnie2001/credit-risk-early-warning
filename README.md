@@ -45,7 +45,7 @@ python -m src.issuer_monitor data/synthetic_issuers.csv
 python -m src.issuer_monitor data/synthetic_issuers.csv --issuer DEMO-A
 python -m src.issuer_monitor data/synthetic_issuers.csv --format html > issuer_history.html
 python -m src.issuer_monitor data/synthetic_issuers.csv --as-of 2025-Q4 --format html > quarter_coverage.html
-python -m unittest discover -s tests -p test_issuer_monitor.py -v
+python -m unittest discover -s tests -v
 ```
 
 Open `issuer_history.html` in a browser. The issuer selector shows the latest available
