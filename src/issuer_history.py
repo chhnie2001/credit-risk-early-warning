@@ -3,6 +3,46 @@ from collections import defaultdict
 from html import escape
 
 
+def show(value: object) -> str:
+    """Display an absent metric without implying a zero."""
+    return "N/A" if value is None else escape(str(value), quote=True)
+
+
+def render_coverage(report: dict, statuses: dict[str, str]) -> str:
+    """Render the optional quarter coverage table apart from the warning history."""
+    if "reporting_period" not in report:
+        return ""
+    heading = (
+        f'<section><h2>Reporting quarter: {show(report["reporting_period"])}</h2>'
+        '<p>Period cutoff only, not filing-date availability. '
+        'Coverage includes only issuers observed by this quarter.</p>'
+    )
+    if not report["coverage"]:
+        return heading + '<p>No issuer observations at or before this quarter.</p></section>'
+
+    rows = []
+    for row in report["coverage"]:
+        is_stale = row["coverage"] == "stale"
+        current_status = "Not assessed" if is_stale else statuses[row["current_status"]]
+        cells = (
+            "Stale" if is_stale else "Current",
+            row["quarters_behind"], row["latest_observed_period"],
+            statuses[row["latest_observed_status"]], current_status,
+        )
+        rows.append(
+            f'<tr><th scope="row">{show(row["issuer_id"])}</th>'
+            + "".join(f"<td>{show(value)}</td>" for value in cells)
+            + "</tr>"
+        )
+    return (
+        heading + '<div class="scroll"><table><thead><tr><th scope="col">Issuer</th>'
+        '<th scope="col">Coverage</th><th scope="col">Quarters behind</th>'
+        '<th scope="col">Latest observed quarter</th><th scope="col">Latest observed result</th>'
+        '<th scope="col">Current quarter result</th></tr></thead>'
+        f'<tbody>{"".join(rows)}</tbody></table></div></section>'
+    )
+
+
 def render_history(report: dict) -> str:
     """Build a self-contained HTML report; all CSV-derived text is escaped."""
     issuers = defaultdict(list)
@@ -14,10 +54,6 @@ def render_history(report: dict) -> str:
     statuses = {"review": "Review", "incomplete": "Incomplete", "no_warning": "No warning"}
     labels = {"debt_to_ebitda": "Debt / EBITDA", "interest_coverage": "Interest coverage"}
     warnings = {"leverage_increased": "Leverage increased", "coverage_declined": "Coverage declined"}
-
-    def show(value: object) -> str:
-        """Display an absent metric without implying a zero."""
-        return "N/A" if value is None else escape(str(value), quote=True)
 
     for number, (issuer, rows) in enumerate(issuers.items(), 1):
         options.append(f'<option value="{number}">{show(issuer)}</option>')
@@ -61,6 +97,7 @@ def render_history(report: dict) -> str:
         'of at least 0.5x. A score is unavailable if either comparison is missing.</p>'
         f'<p>Read {show(report["observations_read"])} rows; selected '
         f'{show(report["observations_selected"])}; reported {show(report["observations_reported"])}.</p>'
+        f'{render_coverage(report, statuses)}'
         '<label for="issuer">Show issuer: </label>'
         f'<select id="issuer" disabled>{"".join(options)}</select>'
         '<noscript><p>JavaScript is off; all issuer sections are displayed below.</p></noscript>'
