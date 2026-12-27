@@ -43,13 +43,24 @@ indicators remain outside this baseline.
 ```sh
 python -m src.issuer_monitor data/synthetic_issuers.csv
 python -m src.issuer_monitor data/synthetic_issuers.csv --issuer DEMO-A
-python -m src.issuer_monitor data/synthetic_issuers.csv --format html > issuer_history.html
-python -m src.issuer_monitor data/synthetic_issuers.csv --as-of 2025-Q4 --format html > quarter_coverage.html
+python -m src.issuer_monitor data/synthetic_issuers.csv --format html --output issuer_history.html
+python -m src.issuer_monitor data/synthetic_issuers.csv --as-of 2025-Q4 --format html --output quarter_coverage.html
 python -m unittest discover -s tests -v
 ```
 
 Open `issuer_history.html` in a browser. The issuer selector shows the latest available
 quarter first, with history and warning drivers below it. The file works offline.
+
+Use `--output PATH` to save either JSON or HTML as UTF-8. The CLI validates the
+input and renders the report before staging it in the output directory, then
+replaces the destination only after the staged file has been written and closed.
+For normal local filesystem use this preserves an existing last-good report if
+validation or writing fails. The output directory must already exist; the target
+must be a new path or a regular file distinct from the source CSV (including
+hard-link aliases). Symlink targets are rejected. This is not a backup or a
+crash-durability guarantee. Without `--output`, the report is printed to stdout
+as before. A shell `> report.html` redirect opens and truncates that file before
+Python can validate the input, so prefer `--output` when refreshing a saved report.
 
 Use `--as-of YYYY-Qn` to limit the history to a reporting quarter and add coverage to
 JSON or HTML. Coverage includes issuers observed by that quarter and respects `--issuer`.
