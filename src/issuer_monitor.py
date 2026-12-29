@@ -2,10 +2,13 @@
 import argparse
 import csv
 import json
+import os
 import re
+import stat
 from dataclasses import dataclass
 from decimal import Context, Decimal, Inexact, InvalidOperation
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import TextIO
 
 QUARTER_PATTERN = re.compile(r"([1-9][0-9]{3})-Q([1-4])")
@@ -151,6 +154,33 @@ def summarize_coverage(results: list[dict], cutoff: int) -> list[dict]:
     return coverage
 
 
+def write_report_file(output: Path, source: Path, report: str) -> None:
+    """Replace a regular report file only after its UTF-8 contents are complete."""
+    try:
+        existing = output.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        if not stat.S_ISREG(existing.st_mode):
+            raise ValueError("output path must be a regular file, not a directory or symlink")
+        if os.path.samestat(existing, source.stat()):
+            raise ValueError("output path must differ from the input CSV")
+
+    # Stage in the destination directory so the final rename is on the same
+    # filesystem. A closed, fully written file is published in one operation.
+    staged = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
+                                dir=output.parent, prefix=".issuer-report-",
+                                suffix=".tmp", delete=False) as stream:
+            staged = Path(stream.name)
+            stream.write(report + "\n")
+        os.replace(staged, output)
+    finally:
+        if staged is not None:
+            staged.unlink(missing_ok=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Read an issuer CSV and write a reproducible JSON monitoring report."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -160,6 +190,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="Choose a machine-readable or standalone browser report")
     parser.add_argument("--as-of", metavar="YYYY-Qn",
                         help="Limit history to this reporting quarter and show coverage")
+    parser.add_argument("--output", type=Path, metavar="PATH",
+                        help="Save the report safely to a file instead of stdout")
     args = parser.parse_args(argv)
     try:
         with args.csv_path.open(encoding="utf-8-sig", newline="") as source:
@@ -184,9 +216,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.format == "html":
         from src.issuer_history import render_history
 
-        print(render_history(report))
+        content = render_history(report)
     else:
-        print(json.dumps(report, indent=2))
+        content = json.dumps(report, indent=2)
+    if args.output is None:
+        print(content)
+    else:
+        try:
+            write_report_file(args.output, args.csv_path, content)
+        except (OSError, ValueError) as exc:
+            parser.exit(2, f"error: {exc}\n")
     return 0
 
 
